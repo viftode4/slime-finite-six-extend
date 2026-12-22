@@ -25,9 +25,13 @@ jobs:
       - name: Run extension (no conflict budget, time-capped)
         run: |
           CUT=${JOB%%-*}; SOLVER=${JOB#*-}
-          timeout 19000 python3 run.py "$CUT" "$SOLVER" > run-$JOB.log 2>&1 || echo "exit $?" >> run-$JOB.log
-          echo "## $JOB" >> $GITHUB_STEP_SUMMARY
-          grep -E 'RESULT|WROTE|Error|exit' run-$JOB.log | head -5 >> $GITHUB_STEP_SUMMARY || true
+          set +e
+          timeout 19000 python3 run.py "$CUT" "$SOLVER" > run-$JOB.log 2>&1
+          rc=$?
+          echo "exit $rc" >> run-$JOB.log
+          echo "## $JOB (exit $rc; 124 = time cap, no verdict)" >> $GITHUB_STEP_SUMMARY
+          grep -E 'RESULT|WROTE|Error' run-$JOB.log | head -5 >> $GITHUB_STEP_SUMMARY
+          if [ $rc -ne 0 ] && [ $rc -ne 124 ]; then exit $rc; fi
       - name: Upload log and any model row
         if: always()
         uses: actions/upload-artifact@v4
