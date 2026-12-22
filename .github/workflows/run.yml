@@ -1,0 +1,38 @@
+name: extend6636
+on: workflow_dispatch
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [cut-g4, cut-cd19, nocut-g4, nocut-cd19]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      INPUT_KEY: ${{ secrets.INPUT_KEY }}
+      JOB: ${{ matrix.job }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install solver
+        run: pip install python-sat
+      - name: Decrypt inputs
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in inputs.tar.enc -out inputs.tar -pass env:INPUT_KEY
+          tar xf inputs.tar
+      - name: Run extension (no conflict budget, time-capped)
+        run: |
+          CUT=${JOB%%-*}; SOLVER=${JOB#*-}
+          timeout 19000 python3 run.py "$CUT" "$SOLVER" > run-$JOB.log 2>&1 || echo "exit $?" >> run-$JOB.log
+          echo "## $JOB" >> $GITHUB_STEP_SUMMARY
+          grep -E 'RESULT|WROTE|Error|exit' run-$JOB.log | head -5 >> $GITHUB_STEP_SUMMARY || true
+      - name: Upload log and any model row
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.job }}
+          path: |
+            run-*.log
+            extended6636-*.row
